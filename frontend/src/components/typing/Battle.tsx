@@ -367,44 +367,56 @@ export default function Battle({ onFinished, active = true }: { onFinished?: () 
         </div>
       </div>
 
-      {isClass ? (
-        room.status === 'lobby' ? <ClassLobby room={room} meId={me?.id} /> : <ClassBoard room={room} meId={me?.id} compact />
-      ) : (
-        <Track room={room} meId={me?.id} isHost={isHost} onTeam={(t) => act('room:team', { team: t })} onKick={(id) => act('room:kick', { userId: id })} />
-      )}
-
       {room.status === 'lobby' ? (
-        <p className="rounded-2xl border border-dashed border-zinc-800 py-6 text-center text-sm text-zinc-500">
-          {isClass
-            ? 'Mentor musobaqani boshlashini kuting…'
-            : isHost
-            ? room.mode === 'team'
-              ? 'Har ikki jamoada kamida 1 kishi bo\'lsa — "Boshlash" ni bosing. Kodni do\'stlaringizga yuboring.'
-              : 'Kamida 2 o\'yinchi bo\'lsa — "Boshlash" ni bosing. Kodni do\'stlaringizga yuboring.'
-            : 'Xona egasi o\'yinni boshlashini kuting…'}
-          <br />Matn sanoq boshlanganda ochiladi — hammaga bir xil.
-        </p>
-      ) : room.text ? (
-        <TypingSurface
-          key={`${room.code}-${room.startAt}`}
-          text={room.text}
-          kind="complete"
-          strict
-          isCode={room.contentType === 'code'}
-          startAt={startLocal}
-          disabled={!active || !!room.players.find((p) => p.userId === me?.id)?.finishedAt}
-          autoFocus={active}
-          onProgress={(pos, c) => {
-            latest.current = { pos, keys: c.totalKeys, errors: c.errors, maxCombo: c.maxCombo };
-            if (pos >= (room.text?.length ?? Infinity)) sockRef.current?.emit('race:progress', latest.current);
-          }}
-          onFinish={() => {
-            if (latest.current) sockRef.current?.emit('race:progress', latest.current);
-          }}
-        />
-      ) : null}
-      {room.status === 'running' && room.players.find((p) => p.userId === me?.id)?.finishedAt && (
-        <p className="text-center text-sm text-emerald-400">Siz tugatdingiz! Boshqalar tugatishini kuting…</p>
+        <>
+          {isClass ? (
+            <ClassLobby room={room} meId={me?.id} />
+          ) : (
+            <Track room={room} meId={me?.id} isHost={isHost} onTeam={(t) => act('room:team', { team: t })} onKick={(id) => act('room:kick', { userId: id })} />
+          )}
+          <p className="rounded-2xl border border-dashed border-zinc-800 py-6 text-center text-sm text-zinc-500">
+            {isClass
+              ? 'Mentor musobaqani boshlashini kuting…'
+              : isHost
+              ? room.mode === 'team'
+                ? 'Har ikki jamoada kamida 1 kishi bo\'lsa — "Boshlash" ni bosing. Kodni do\'stlaringizga yuboring.'
+                : 'Kamida 2 o\'yinchi bo\'lsa — "Boshlash" ni bosing. Kodni do\'stlaringizga yuboring.'
+              : 'Xona egasi o\'yinni boshlashini kuting…'}
+            <br />Matn sanoq boshlanganda ochiladi — hammaga bir xil.
+          </p>
+        </>
+      ) : (
+        /* Poyga: YOZUV birinchi. O'rinlar ro'yxati o'nlab qator bo'lishi mumkin —
+           tepada tursa, yozilayotgan matn ekrandan chiqib ketadi. */
+        <>
+          {room.text && (
+            <TypingSurface
+              key={`${room.code}-${room.startAt}`}
+              text={room.text}
+              kind="complete"
+              strict
+              isCode={room.contentType === 'code'}
+              startAt={startLocal}
+              disabled={!active || !!room.players.find((p) => p.userId === me?.id)?.finishedAt}
+              autoFocus={active}
+              onProgress={(pos, c) => {
+                latest.current = { pos, keys: c.totalKeys, errors: c.errors, maxCombo: c.maxCombo };
+                if (pos >= (room.text?.length ?? Infinity)) sockRef.current?.emit('race:progress', latest.current);
+              }}
+              onFinish={() => {
+                if (latest.current) sockRef.current?.emit('race:progress', latest.current);
+              }}
+            />
+          )}
+          {room.status === 'running' && room.players.find((p) => p.userId === me?.id)?.finishedAt && (
+            <p className="text-center text-sm text-emerald-400">Siz tugatdingiz! Boshqalar tugatishini kuting…</p>
+          )}
+          {isClass ? (
+            <ClassBoard room={room} meId={me?.id} compact />
+          ) : (
+            <Track room={room} meId={me?.id} isHost={isHost} onTeam={(t) => act('room:team', { team: t })} onKick={(id) => act('room:kick', { userId: id })} />
+          )}
+        </>
       )}
     </div>
   );
