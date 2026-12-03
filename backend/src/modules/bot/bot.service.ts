@@ -10,6 +10,9 @@ import { TelegramLinkRecord } from './bot.types';
  */
 export const MAX_PARENTS_PER_STUDENT = 2;
 
+/** app_settings kaliti — qiymati: { teacherIds: string[] } */
+const REMINDER_MUTE_KEY = 'bot.normativeReminderMutedTeachers';
+
 class BotService {
   // ============ ALOQA BO'LGAN O'QUVCHI ============
 
@@ -663,7 +666,11 @@ class BotService {
       else linksByStudent.set(l.studentId, [l]);
     }
 
-    const studentIds = [...linksByStudent.keys()];
+    // Vaqtincha o'chirilgan o'qituvchilarning guruhlari — eslatma ham,
+    // tugatish tabrigi ham shu bosqichda tushib qoladi.
+    const muted = await this.getMutedStudentIds();
+    const studentIds = [...linksByStudent.keys()].filter((id) => !muted.has(id));
+    if (studentIds.length === 0) return [];
 
     const [students, lastSubs, progress] = await Promise.all([
       prisma.user.findMany({
@@ -856,6 +863,61 @@ class BotService {
       },
       select: { id: true, chatId: true, student: { select: { fullName: true } } },
     });
+  }
+
+  // ============ NORMATIV ESLATMASINI VAQTINCHA O'CHIRISH ============
+
+  /**
+   * Qaysi o'qituvchilarning guruhlariga 20:00 dagi normativ eslatmasi
+   * yuborilmasligi. Ro'yxat `app_settings` da turadi — kodda ism yo'q,
+   * admin panelidan yoqib-o'chiriladi va deploydan keyin ham saqlanadi.
+   *
+   * Faqat shu eslatma to'xtaydi: haftalik hisobot, dars bahosi, tadbir
+   * xabarlari va tabriklar avvalgidek ketaveradi.
+   */
+  async getReminderMutedTeacherIds(): Promise<string[]> {
+    const row = await prisma.appSetting.findUnique({ where: { key: REMINDER_MUTE_KEY } });
+    const value = row?.value as { teacherIds?: unknown } | null;
+    const ids = Array.isArray(value?.teacherIds) ? value.teacherIds : [];
+    return ids.filter((id): id is string => typeof id === 'string');
+  }
+
+  async setReminderMutedTeacherIds(teacherIds: string[], updatedById?: string): Promise<string[]> {
+    // UUID bo'lmagan qiymat Postgres'ga yetib borsa, so'rov 500 bilan yiqiladi
+    // (teacher_id — uuid ustuni). Shuning uchun shakli shu yerda filtrlanadi.
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const unique = [...new Set(teacherIds.filter((id) => typeof id === 'string' && UUID.test(id)))];
+    if (unique.length === 0) {
+      await prisma.appSetting.upsert({
+        where: { key: REMINDER_MUTE_KEY },
+        create: { key: REMINDER_MUTE_KEY, value: { teacherIds: [] }, updatedById },
+        update: { value: { teacherIds: [] }, updatedById },
+      });
+      return [];
+    }
+    // Mavjud o'qituvchilargina — o'chirilgan foydalanuvchi id'si ro'yxatda qolmasin
+    const found = await prisma.user.findMany({
+      where: { id: { in: unique }, role: { in: ['teacher', 'assistant'] } },
+      select: { id: true },
+    });
+    const clean = found.map((u) => u.id);
+    await prisma.appSetting.upsert({
+      where: { key: REMINDER_MUTE_KEY },
+      create: { key: REMINDER_MUTE_KEY, value: { teacherIds: clean }, updatedById },
+      update: { value: { teacherIds: clean }, updatedById },
+    });
+    return clean;
+  }
+
+  /** O'chirilgan o'qituvchilarning faol guruhlaridagi o'quvchilar. */
+  private async getMutedStudentIds(): Promise<Set<string>> {
+    const teacherIds = await this.getReminderMutedTeacherIds();
+    if (teacherIds.length === 0) return new Set();
+    const rows = await prisma.groupStudent.findMany({
+      where: { group: { teacherId: { in: teacherIds }, isActive: true, graduatedAt: null } },
+      select: { studentId: true },
+    });
+    return new Set(rows.map((r) => r.studentId));
   }
 }
 

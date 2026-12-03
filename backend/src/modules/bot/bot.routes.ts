@@ -45,6 +45,30 @@ router.get('/parents', authenticate, roleGuard('admin'), async (req: Request, re
   }
 });
 
+// GET /api/bot/reminder-mutes — normativ eslatmasi o'chirilgan o'qituvchilar
+router.get('/reminder-mutes', authenticate, roleGuard('admin'), async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const teacherIds = await botService.getReminderMutedTeacherIds();
+    res.json({ success: true, data: { teacherIds } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/bot/reminder-mutes — ro'yxatni to'liq almashtirish (bo'sh massiv = hammaga yuboriladi)
+router.put('/reminder-mutes', authenticate, roleGuard('admin'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { teacherIds } = req.body as { teacherIds?: unknown };
+    if (!Array.isArray(teacherIds)) {
+      return res.status(400).json({ success: false, message: 'teacherIds massiv bo\'lishi kerak' });
+    }
+    const saved = await botService.setReminderMutedTeacherIds(teacherIds as string[], req.user?.userId);
+    res.json({ success: true, data: { teacherIds: saved } });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // POST /api/bot/parents/ai-polish — matnni AI bilan jilolash (yuborishdan oldin, ixtiyoriy)
 router.post('/parents/ai-polish', authenticate, aiLimiter, roleGuard('admin'), async (req: Request, res: Response, next: NextFunction) => {
   try {

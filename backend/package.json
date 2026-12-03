@@ -17,6 +17,7 @@
     "smoke:mcp": "node tests/mcp.stdio.smoke.js",
     "e2e:mcp": "tsx tests/mcp.e2e.ts",
     "e2e:typing": "tsx tests/typing.e2e.ts",
+    "e2e:reminder-mute": "tsx tests/reminder-mute.e2e.ts",
     "e2e:student-access": "tsx tests/student-access.e2e.ts",
     "e2e:normative-matrix": "tsx tests/normative-matrix.e2e.ts",
     "e2e:curator": "tsx tests/curator.e2e.ts",

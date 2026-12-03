@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Header from '@/components/layout/Header';
 import { botApi, groupsApi } from '@/api';
-import { Users, Loader2, Send, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
+import { Users, Loader2, Send, Sparkles, CheckCircle2, XCircle, BellOff } from 'lucide-react';
 
 interface ParentRow {
   id: string;
@@ -30,6 +30,10 @@ export default function ParentsPage() {
   const [groupFilter, setGroupFilter] = useState('');
   const [onlyUnlinked, setOnlyUnlinked] = useState(false);
 
+  // Normativ eslatmasi o'chirilgan o'qituvchilar (har kuni 20:00 ota-onaga ketadigan xabar)
+  const [mutedTeachers, setMutedTeachers] = useState<string[]>([]);
+  const [savingMute, setSavingMute] = useState<string | null>(null);
+
   const [message, setMessage] = useState('');
   const [polishing, setPolishing] = useState(false);
   const [sending, setSending] = useState(false);
@@ -56,6 +60,41 @@ export default function ParentsPage() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupFilter]);
+
+  useEffect(() => {
+    botApi.getReminderMutes()
+      .then((r) => setMutedTeachers(r.data.data.teacherIds || []))
+      .catch(() => setMutedTeachers([]));
+  }, []);
+
+  /** Guruhlar ro'yxatidan o'qituvchilarni yig'amiz — alohida so'rov kerak emas */
+  const teachers = Array.from(
+    groups.reduce((map: Map<string, { id: string; fullName: string; groups: string[] }>, g: any) => {
+      if (!g.teacher?.id) return map;
+      const row = map.get(g.teacher.id) || { id: g.teacher.id, fullName: g.teacher.fullName, groups: [] };
+      if (g.isActive !== false) row.groups.push(g.name);
+      map.set(g.teacher.id, row);
+      return map;
+    }, new Map()).values()
+  ).sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+  const toggleMute = async (teacherId: string) => {
+    const next = mutedTeachers.includes(teacherId)
+      ? mutedTeachers.filter((id) => id !== teacherId)
+      : [...mutedTeachers, teacherId];
+    setSavingMute(teacherId);
+    const before = mutedTeachers;
+    setMutedTeachers(next); // darhol ko'rinsin
+    try {
+      const r = await botApi.setReminderMutes(next);
+      setMutedTeachers(r.data.data.teacherIds || next);
+    } catch {
+      setMutedTeachers(before); // saqlanmadi — eski holatga qaytaramiz
+      alert('Saqlanmadi. Qayta urinib ko\'ring.');
+    } finally {
+      setSavingMute(null);
+    }
+  };
 
   const handlePolish = async () => {
     if (!message.trim()) return;
@@ -123,6 +162,73 @@ export default function ParentsPage() {
               <p className="text-2xl font-bold text-white tracking-tight">{coveragePercent}%</p>
             </div>
           </div>
+        </div>
+
+        {/* Normativ eslatmasini vaqtincha to'xtatish */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+          <div className="flex items-start gap-3 mb-4">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-amber-500/10 flex items-center justify-center border border-amber-500/20">
+              <BellOff className="w-5 h-5 text-amber-500" />
+            </div>
+            <div>
+              <h3 className="text-white font-bold text-sm">Normativ eslatmasini vaqtincha to'xtatish</h3>
+              <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                Har kuni <b className="text-zinc-300">20:00</b> da ota-onaga ketadigan
+                «… kundan beri yangi normativ topshirmagan» xabari. O'chirilgan o'qituvchining
+                barcha faol guruhlariga shu xabar ham, «hammasini tugatdi» tabrigi ham bormaydi.
+                <br />
+                Haftalik hisobot, dars bahosi va tadbir xabarlari avvalgidek ketaveradi.
+              </p>
+            </div>
+          </div>
+
+          {teachers.length === 0 ? (
+            <p className="text-sm text-zinc-500">O'qituvchilar yuklanmoqda…</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {teachers.map((t) => {
+                const muted = mutedTeachers.includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => toggleMute(t.id)}
+                    disabled={savingMute === t.id}
+                    className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left transition disabled:opacity-60 ${
+                      muted
+                        ? 'border-amber-500/40 bg-amber-500/10'
+                        : 'border-zinc-800 bg-zinc-950 hover:border-zinc-700'
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className={`block truncate text-sm font-semibold ${muted ? 'text-amber-300' : 'text-zinc-200'}`}>
+                        {t.fullName}
+                      </span>
+                      <span className="block truncate text-xs text-zinc-500">
+                        {t.groups.length ? `${t.groups.length} ta faol guruh` : 'faol guruhi yo\'q'}
+                      </span>
+                    </span>
+                    {savingMute === t.id ? (
+                      <Loader2 className="w-4 h-4 shrink-0 animate-spin text-zinc-400" />
+                    ) : (
+                      <span
+                        className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-bold uppercase tracking-wide ${
+                          muted ? 'bg-amber-500/20 text-amber-300' : 'bg-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {muted ? "o'chirilgan" : 'yoqilgan'}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {mutedTeachers.length > 0 && (
+            <p className="mt-3 text-xs text-amber-400">
+              {mutedTeachers.length} ta o'qituvchiga eslatma yuborilmayapti. Qayta yoqish uchun yana bosing.
+            </p>
+          )}
         </div>
 
         {/* Broadcast */}

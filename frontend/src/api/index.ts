@@ -936,6 +936,10 @@ export const botApi = {
 
   broadcastToParents: (data: { groupId?: string; teacherId?: string; category?: string; message: string }) =>
     api.post('/bot/parents/broadcast', data),
+
+  /** Normativ eslatmasi (har kuni 20:00) o'chirilgan o'qituvchilar */
+  getReminderMutes: () => api.get('/bot/reminder-mutes'),
+  setReminderMutes: (teacherIds: string[]) => api.put('/bot/reminder-mutes', { teacherIds }),
 };
 
 // ============ LIVE QUIZ API ============
